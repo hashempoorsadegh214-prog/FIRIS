@@ -2176,112 +2176,6 @@ async function loadFLI() {
   }
 
 }
-        }
-      ).formatToParts(
-        new Date()
-      );
-
-    const year =
-      Number(
-        iranParts.find(
-          part =>
-            part.type === "year"
-        ).value
-      );
-
-    const month =
-      Number(
-        iranParts.find(
-          part =>
-            part.type === "month"
-        ).value
-      );
-
-    const day =
-      Number(
-        iranParts.find(
-          part =>
-            part.type === "day"
-        ).value
-      );
-
-    /*
-     * ساخت فردا به‌صورت مستقل از timezone مرورگر
-     */
-    const tomorrow =
-      new Date(
-        Date.UTC(
-          year,
-          month - 1,
-          day + 1,
-          12,
-          0,
-          0
-        )
-      );
-
-    /*
-     * دریافت اجزای تاریخ شمسی فردا
-     */
-    const persianParts =
-      new Intl.DateTimeFormat(
-        "fa-IR-u-ca-persian",
-        {
-          timeZone: "Asia/Tehran",
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric"
-        }
-      ).formatToParts(
-        tomorrow
-      );
-
-    const weekday =
-      persianParts.find(
-        part =>
-          part.type === "weekday"
-      )?.value || "";
-
-    const persianDay =
-      persianParts.find(
-        part =>
-          part.type === "day"
-      )?.value || "";
-
-    const persianMonth =
-      persianParts.find(
-        part =>
-          part.type === "month"
-      )?.value || "";
-
-    const persianYear =
-      persianParts.find(
-        part =>
-          part.type === "year"
-      )?.value || "";
-
-    /*
-     * ترتیب نمایش کاملاً دستی:
-     *
-     * پیش‌بینی برای یکشنبه ۱۵ شهریور ۱۴۰۵
-     */
-    badge.textContent =
-      `پیش‌بینی برای ${weekday} ${persianDay} ${persianMonth} ${persianYear}`;
-
-  } catch (error) {
-
-    console.warn(
-      "Iran forecast date error:",
-      error
-    );
-
-    badge.textContent =
-      "پیش‌بینی برای فردا";
-
-  }
-
-}
 /* ============================================================
    FETCH
    ============================================================ */
@@ -3575,125 +3469,35 @@ async function loadArchiveDates() {
               data.dates
             :
               [];
-    if (
-      !bounds
-    ) {
+    for (const date of dates) {
 
-      return null;
+      const value =
+        typeof date === "string"
+          ? date
+          : date?.date || date?.value;
 
-    }
+      if (!value) {
+        continue;
+      }
 
-    const values =
-      grid.values;
-
-    if (
-      !Array.isArray(values) ||
-      values.length === 0
-    ) {
-
-      return null;
-
-    }
-
-    const rows =
-      Number(
-        grid.rows
-      ) ||
-      values.length;
-
-    const cols =
-      Number(
-        grid.cols
-      ) ||
-      (
-        Array.isArray(values[0])
-          ?
-            values[0].length
-          :
-            0
-      );
-
-    if (
-      rows <= 0 ||
-      cols <= 0
-    ) {
-
-      return null;
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent =
+        typeof date === "object" && date.label
+          ? date.label
+          : value;
+      select.appendChild(option);
 
     }
 
-    let col =
-      Math.floor(
-        (
-          lon -
-          bounds.west
-        ) /
-        (
-          bounds.east -
-          bounds.west
-        ) *
-        cols
-      );
+  } catch (error) {
 
-    let row =
-      Math.floor(
-        (
-          bounds.north -
-          lat
-        ) /
-        (
-          bounds.north -
-          bounds.south
-        ) *
-        rows
-      );
+    console.error("Archive dates loading error:", error);
 
-    col =
-      Math.max(
-        0,
-        Math.min(
-          cols - 1,
-          col
-        )
-      );
-
-    row =
-      Math.max(
-        0,
-        Math.min(
-          rows - 1,
-          row
-        )
-      );
-
-    if (
-      !Array.isArray(
-        values[row]
-      )
-    ) {
-
-      return null;
-
-    }
-
-    const value =
-      Number(
-        values[row][col]
-      );
-
-    if (
-      !Number.isFinite(value) ||
-      value < 0 ||
-      value > 100
-    ) {
-
-      return null;
-
-    }
-
-    return value;
+  }
 
 }
+
 
 /* ============================================================
    REGION NAME
@@ -4511,94 +4315,6 @@ function setupFitButton() {
         }
 
       }
-
-    }
-  );
-
-}
-      const lat =
-        event.latlng.lat;
-
-      const lon =
-        event.latlng.lng;
-
-      const value =
-        getPointValue(
-          lat,
-          lon
-        );
-
-      if (
-        value === null
-      ) {
-
-        updateGauge(
-          null,
-          "نقطه انتخاب‌شده",
-          "بدون داده"
-        );
-
-        return;
-
-      }
-
-      updateGauge(
-        value,
-        "نقطه انتخاب‌شده",
-        "موقعیت انتخاب‌شده"
-      );
-
-      L.popup()
-        .setLatLng(
-          event.latlng
-        )
-        .setContent(
-
-          `
-          <div
-            dir="rtl"
-            style="
-              font-family:B Nazanin,Tahoma,sans-serif;
-              text-align:right;
-              min-width:190px;
-            "
-          >
-
-            <div
-              style="
-                font-weight:700;
-                font-size:16px;
-                margin-bottom:6px;
-              "
-            >
-              شاخص خطر حریق
-            </div>
-
-            <div>
-              مقدار FLI:
-              <strong>
-                ${formatNumber(value)}
-              </strong>
-            </div>
-
-            <div>
-              طبقه:
-              <strong
-                style="
-                  color:${getRisk(value).color};
-                "
-              >
-                ${getRisk(value).label}
-              </strong>
-            </div>
-
-          </div>
-          `
-
-        )
-        .openOn(
-          APP_STATE.map
-        );
 
     }
   );
