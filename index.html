@@ -17,10 +17,6 @@
   href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
 >
 
-<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"></script>
-
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-
 <style>
 
 @font-face {
@@ -3072,6 +3068,11 @@ function buildArchiveExcelWorkbook() {
    ============================================================ */
 
 function prepareArchiveExcelButton() {
+  if (typeof XLSX === "undefined") {
+    resetExcelButtonToLatest();
+    return;
+  }
+
 
   const button =
     document.getElementById(
@@ -4205,19 +4206,32 @@ function setupArchiveFilter() {
   button.addEventListener("click", event => {
     event.stopPropagation();
     menu.classList.toggle("show");
+    if (typeof loadArchiveDates === "function") loadArchiveDates();
   });
   menu.addEventListener("click", event => event.stopPropagation());
   document.addEventListener("click", () => menu.classList.remove("show"));
   select.addEventListener("change", () => {
     const value = select.value || "latest";
-    APP_STATE.data.currentArchiveDate = value;
-    updateForecastBadgeFromMetadata();
-    prepareArchiveExcelButton();
-    menu.classList.remove("show");
-    if (value !== "latest") {
-      console.info("تاریخ آرشیو انتخاب شد:", value);
+    if (typeof APP_STATE !== "undefined" && APP_STATE.data) {
+      APP_STATE.data.currentArchiveDate = value;
     }
+    if (typeof updateForecastBadgeFromMetadata === "function") updateForecastBadgeFromMetadata();
+    if (typeof prepareArchiveExcelButton === "function") prepareArchiveExcelButton();
+    menu.classList.remove("show");
+    if (value !== "latest") console.info("تاریخ آرشیو انتخاب شد:", value);
   });
+}
+
+function setupExcelButton() {
+  const button = document.getElementById("excelButton");
+  if (!button) return;
+  if (!button.getAttribute("href")) button.href = "data/report/firis_report.xlsx";
+  button.target = "_blank";
+  button.rel = "noopener";
+  if (typeof prepareArchiveExcelButton === "function" && typeof XLSX !== "undefined") {
+    try { prepareArchiveExcelButton(); }
+    catch (error) { console.warn("Excel archive setup unavailable:", error); }
+  }
 }
 
 async function initializeFIRIS() {
@@ -4232,9 +4246,11 @@ async function initializeFIRIS() {
 
     setupLayerControls();
 
-    setupArchiveFilter();
+    if (typeof setupArchiveFilter === "function") setupArchiveFilter();
 
-    setupExcelButton();
+    if (typeof setupExcelButton === "function") setupExcelButton();
+
+    if (typeof loadArchiveDates === "function") loadArchiveDates();
 
     setupAboutButton();
 
