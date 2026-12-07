@@ -1915,268 +1915,6 @@ function initMap() {
 }
 
 /* ============================================================
-   LOAD FARS
-   ============================================================ */
-
-async function loadFars() {
-
-  try {
-
-    const response =
-      await fetch(
-        "data/fars.geojson",
-        {
-          cache: "no-store"
-        }
-      );
-
-    if (!response.ok) {
-      throw new Error(
-        `HTTP ${response.status}`
-      );
-    }
-
-    const data =
-      await response.json();
-
-    APP_STATE.layers.fars =
-      L.geoJSON(
-        data,
-        {
-          style: {
-            color: "#333",
-            weight: 1.4,
-            fill: false,
-            opacity: .85
-          }
-        }
-      ).addTo(
-        APP_STATE.map
-      );
-
-  } catch (error) {
-
-    console.error(
-      "خطا در بارگذاری مرز فارس:",
-      error
-    );
-
-  }
-
-}
-
-/* ============================================================
-   LOAD FLI METADATA
-   ============================================================ */
-
-async function loadFLIData() {
-
-  try {
-
-    const response =
-      await fetch(
-        "data/web/fli_latest.json",
-        {
-          cache: "no-store"
-        }
-      );
-
-    if (!response.ok) {
-      throw new Error(
-        `HTTP ${response.status}`
-      );
-    }
-
-    const data =
-      await response.json();
-
-    APP_STATE.data.fliMetadata =
-      data;
-
-    return data;
-
-  } catch (error) {
-
-    console.error(
-      "خطا در بارگذاری FLI:",
-      error
-    );
-
-    return null;
-
-  }
-
-}
-
-/* ============================================================
-   LOAD GRID
-   ============================================================ */
-
-async function loadGrid() {
-
-  try {
-
-    const response =
-      await fetch(
-        "data/web/fli_latest_grid.json",
-        {
-          cache: "no-store"
-        }
-      );
-
-    if (!response.ok) {
-      throw new Error(
-        `HTTP ${response.status}`
-      );
-    }
-
-    const grid =
-      await response.json();
-
-    if (
-      !grid ||
-      !grid.bounds ||
-      !Array.isArray(grid.values)
-    ) {
-
-      throw new Error(
-        "ساختار Grid نامعتبر است."
-      );
-
-    }
-
-    APP_STATE.data.fliGrid =
-      grid;
-
-    return grid;
-
-  } catch (error) {
-
-    console.error(
-      "خطا در بارگذاری Grid:",
-      error
-    );
-
-    return null;
-
-  }
-
-}
-
-/* ============================================================
-   LOAD FLI POLYGONS
-   ============================================================ */
-
-async function loadFLI() {
-
-  try {
-
-    const response =
-      await fetch(
-        "data/web/fli_polygons.geojson",
-        {
-          cache: "no-store"
-        }
-      );
-
-    if (!response.ok) {
-      throw new Error(
-        `HTTP ${response.status}`
-      );
-    }
-
-    const data =
-      await response.json();
-
-    if (
-      !data ||
-      data.type !== "FeatureCollection"
-    ) {
-
-      throw new Error(
-        "ساختار GeoJSON نامعتبر است."
-      );
-
-    }
-
-    APP_STATE.layers.fli =
-      L.geoJSON(
-        data,
-        {
-          style: function(feature) {
-
-            const color =
-              feature.properties?.color ||
-              "#777";
-
-            return {
-              color: color,
-              fillColor: color,
-              weight: 0.15,
-              opacity: 0.85,
-              fillOpacity: 0.72
-            };
-
-          },
-
-          onEachFeature:
-            function(
-              feature,
-              layer
-            ) {
-
-              layer.on(
-                "click",
-                function(event) {
-
-                  const props =
-                    feature.properties ||
-                    {};
-
-                  const value =
-                    Number(
-                      props.mean ??
-                      props.value ??
-                      props.fli
-                    );
-
-                  if (
-                    Number.isFinite(value)
-                  ) {
-
-                    updateGauge(
-                      value,
-                      props.risk ||
-                      "محدوده انتخاب‌شده"
-                    );
-
-                  }
-
-                }
-              );
-
-            }
-
-        }
-      ).addTo(
-        APP_STATE.map
-      );
-
-    return data;
-
-  } catch (error) {
-
-    console.error(
-      "خطا در بارگذاری پلیگون‌های FLI:",
-      error
-    );
-
-    return null;
-
-  }
-
-}
-/* ============================================================
    FETCH
    ============================================================ */
 
@@ -3469,6 +3207,7 @@ async function loadArchiveDates() {
               data.dates
             :
               [];
+    APP_STATE.data.archiveDates = dates;
     for (const date of dates) {
 
       const value =
@@ -4456,6 +4195,30 @@ function setupGithubLink() {
 /* ============================================================
    INITIALIZE APPLICATION
    ============================================================ */
+
+function setupArchiveFilter() {
+  const button = document.getElementById("archiveBtn");
+  const menu = document.getElementById("archiveMenu");
+  const select = document.getElementById("archiveFilter");
+  if (!button || !menu || !select) return;
+
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    menu.classList.toggle("show");
+  });
+  menu.addEventListener("click", event => event.stopPropagation());
+  document.addEventListener("click", () => menu.classList.remove("show"));
+  select.addEventListener("change", () => {
+    const value = select.value || "latest";
+    APP_STATE.data.currentArchiveDate = value;
+    updateForecastBadgeFromMetadata();
+    prepareArchiveExcelButton();
+    menu.classList.remove("show");
+    if (value !== "latest") {
+      console.info("تاریخ آرشیو انتخاب شد:", value);
+    }
+  });
+}
 
 async function initializeFIRIS() {
 
