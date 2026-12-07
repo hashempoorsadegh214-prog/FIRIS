@@ -982,6 +982,13 @@ body.night #nightOverlay {
 فیلتر مکانی
 </div>
 
+<div class="layer-checks" style="display:grid;gap:6px;margin:10px 0;">
+<label><input type="checkbox" id="layerFars" checked> مرز استان فارس</label>
+<label><input type="checkbox" id="layerFLI" checked> پهنه‌بندی خطر حریق</label>
+<label><input type="checkbox" id="layerProtected" checked> مناطق حفاظت‌شده</label>
+<label><input type="checkbox" id="layerHunting" checked> مناطق شکار ممنوع</label>
+</div>
+
 <label
   class="location-filter-label"
   for="locationFilter"
@@ -2171,49 +2178,65 @@ function initMap() {
    FARS
    ============================================================ */
 
+async function fetchFirstJson(paths) {
+  let lastError = null;
+  for (const path of paths) {
+    try {
+      const response = await fetchWithTimeout(path);
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      return await response.json();
+    } catch (error) { lastError = error; }
+  }
+  throw lastError || new Error("No JSON source available");
+}
+
 async function loadFars() {
-
-  const response =
-    await fetchWithTimeout(
-      "fars.geojson"
-    );
-
-  const geojson =
-    await response.json();
-
-  APP_STATE.layers.fars =
-    L.geoJSON(
-      geojson,
-      {
-        style: {
-          color: "#20252a",
-          weight: 2.2,
-          opacity: .95,
-          fill: false
-        },
-        interactive: false
-      }
-    ).addTo(
-      APP_STATE.map
-    );
-
+  const geojson = await fetchFirstJson(["fars.geojson", "data/fars.geojson"]);
+  APP_STATE.layers.fars = L.geoJSON(geojson, {
+    style: { color: "#20252a", weight: 2.2, opacity: .95, fill: false },
+    interactive: false
+  });
+  if (document.getElementById("layerFars")?.checked !== false) APP_STATE.layers.fars.addTo(APP_STATE.map);
   return geojson;
+}
 
+async function loadRegionLayer(type, paths, style) {
+  const geojson = await fetchFirstJson(paths);
+  const layer = L.geoJSON(geojson, {
+    style,
+    onEachFeature: (feature, featureLayer) => bindRegion(feature, featureLayer, type),
+    interactive: true
+  });
+  APP_STATE.layers[type] = layer;
+  const id = type === "protected" ? "layerProtected" : "layerHunting";
+  if (document.getElementById(id)?.checked !== false) layer.addTo(APP_STATE.map);
+  return layer;
+}
+
+async function loadHunting() {
+  return loadRegionLayer("hunting", ["hunting_banned.geojson", "data/hunting_banned.geojson"],
+    { color: "#f08c00", weight: 2.2, opacity: .95, dashArray: "8 5", fillColor: "#f08c00", fillOpacity: .08 });
+}
+
+async function loadProtected() {
+  return loadRegionLayer("protected", ["protected_areas.geojson", "protected.geojson", "data/protected_areas.geojson", "data/protected.geojson"],
+    { color: "#16803a", weight: 2.2, opacity: .95, fillColor: "#16803a", fillOpacity: .10 });
 }
 
 /* ============================================================
    FLI
    ============================================================ */
 
-async function loadFLI() {
-
-  const response =
-    await fetchWithTimeout(
-      "data/web/fli_polygons.geojson"
-    );
-
-  const geojson =
-    await response.json();
+async function loadFLI(date = APP_STATE.data.currentArchiveDate) {
+  const paths = date && date !== "latest"
+    ? [
+        `data/web/archive/${date}/fli_polygons.geojson`,
+        `data/web/archive/${date}/fli_latest.geojson`,
+        `data/web/archive/fli_polygons_${date}.geojson`,
+        `data/web/archive/fli_latest_${date}.geojson`
+      ]
+    : ["data/web/fli_polygons.geojson"];
+  const geojson = await fetchFirstJson(paths);
 
   APP_STATE.layers.fli =
     L.geoJSON(
@@ -2257,17 +2280,13 @@ async function loadFLI() {
    FLI METADATA
    ============================================================ */
 
-async function loadFLIData() {
+async function loadFLIData(date = APP_STATE.data.currentArchiveDate) {
 
   try {
+    const paths = date && date !== "latest" ? [`data/web/archive/${date}/fli_latest.json`, `data/web/archive/fli_latest_${date}.json`] : ["data/web/fli_latest.json"];
+    const data = await fetchFirstJson(paths);
 
-    const response =
-      await fetchWithTimeout(
-        "data/web/fli_latest.json"
-      );
-
-    APP_STATE.data.fliMetadata =
-      await response.json();
+    APP_STATE.data.fliMetadata = data;
 
   } catch (error) {
 
@@ -2284,17 +2303,11 @@ async function loadFLIData() {
    GRID
    ============================================================ */
 
-async function loadGrid() {
+async function loadGrid(date = APP_STATE.data.currentArchiveDate) {
 
   try {
-
-    const response =
-      await fetchWithTimeout(
-        "data/web/fli_latest_grid.json"
-      );
-
-    const grid =
-      await response.json();
+    const paths = date && date !== "latest" ? [`data/web/archive/${date}/fli_latest_grid.json`, `data/web/archive/${date}/fli_grid.json`, `data/web/archive/fli_latest_grid_${date}.json`] : ["data/web/fli_latest_grid.json"];
+    const grid = await fetchFirstJson(paths);
 
     if (
       grid &&
@@ -3209,6 +3222,7 @@ async function loadArchiveDates() {
             :
               [];
     APP_STATE.data.archiveDates = dates;
+    select.querySelectorAll("option:not([value=\"latest\"])").forEach(option => option.remove());
     for (const date of dates) {
 
       const value =
@@ -3897,6 +3911,11 @@ function setupLayerControls() {
     }
   );
 
+  [["layerFars", "fars"], ["layerFLI", "fli"], ["layerProtected", "protected"], ["layerHunting", "hunting"]].forEach(([id, name]) => {
+    const checkbox = document.getElementById(id);
+    if (checkbox) checkbox.addEventListener("change", () => toggleLayer(name, checkbox.checked));
+  });
+
 }
 
 /* ============================================================
@@ -4197,6 +4216,21 @@ function setupGithubLink() {
    INITIALIZE APPLICATION
    ============================================================ */
 
+async function reloadArchiveMap(date) {
+  const old = APP_STATE.layers.fli;
+  try {
+    const layer = await loadFLI(date);
+    if (old && APP_STATE.map.hasLayer(old)) APP_STATE.map.removeLayer(old);
+    APP_STATE.layers.fli = layer;
+    const fliCheck = document.getElementById("layerFLI");
+    if (fliCheck?.checked !== false && !APP_STATE.map.hasLayer(layer)) layer.addTo(APP_STATE.map);
+    await loadFLIData(date);
+    await loadGrid(date);
+  } catch (error) {
+    console.warn("Archive FLI unavailable; keeping current layer:", error);
+  }
+}
+
 function setupArchiveFilter() {
   const button = document.getElementById("archiveBtn");
   const menu = document.getElementById("archiveMenu");
@@ -4217,6 +4251,7 @@ function setupArchiveFilter() {
     }
     if (typeof updateForecastBadgeFromMetadata === "function") updateForecastBadgeFromMetadata();
     if (typeof prepareArchiveExcelButton === "function") prepareArchiveExcelButton();
+    if (typeof reloadArchiveMap === "function") reloadArchiveMap(value);
     menu.classList.remove("show");
     if (value !== "latest") console.info("تاریخ آرشیو انتخاب شد:", value);
   });
